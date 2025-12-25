@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>College Timetable Generator</title>
+
+<style>
+body{font-family:Segoe UI;background:#f4f6f9;margin:0}
+header{background:#0a2540;color:#fff;padding:15px;font-size:20px}
+.main{display:flex;gap:20px;padding:20px}
+.panel{width:35%;background:#fff;padding:20px;border-radius:8px}
+.output{width:65%}
+label{font-weight:600;margin-top:10px;display:block}
+input{width:100%;padding:7px;margin-top:5px}
+button{margin-top:15px;width:100%;padding:10px;background:#1f8ef1;color:#fff;border:none;border-radius:5px;font-size:16px}
+.section{background:#fff;margin-bottom:25px;padding:15px;border-radius:8px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{border:1px solid #ccc;padding:6px;text-align:center}
+th{background:#e8effa}
+.lunch{background:#ffe3b3;font-weight:bold}
+.editable{cursor:pointer}
+.editable:hover{background:#eef5ff}
+</style>
+</head>
+
+<body>
+
+<header>📘 Final College Timetable Generator</header>
+
+<div class="main">
+
+<div class="panel">
+<label>Sections</label>
+<input id="sections" value="III CSE-A,III CSE-B,III CSE-C">
+
+<label>Theory Subjects</label>
+<input id="subjects" value="CN,AI,CC,C&NS,HCI,EV">
+
+<label>Labs</label>
+<input id="labs" value="CN LAB,AI TOOLS LAB">
+
+<label>Lab Duration (2 or 3)</label>
+<input id="labDur" type="number" value="2">
+
+<label>Sports periods / week</label>
+<input id="gamesCount" type="number" value="1">
+
+<label>Library periods / week</label>
+<input id="libCount" type="number" value="1">
+
+<label>College Start Time</label>
+<input type="time" id="start" value="09:00">
+
+<label>Morning Minutes per Period</label>
+<input id="morningMins" type="number" value="60">
+
+<label>Lunch Start Time</label>
+<input id="lunchStart" type="time" value="12:00">
+
+<label>Lunch End Time</label>
+<input id="lunchEnd" type="time" value="13:00">
+
+<label>Afternoon Minutes per Period</label>
+<input id="afternoonMins" type="number" value="50">
+
+
+<label>Periods Before Lunch</label>
+<input id="beforeLunch" type="number" value="4">
+
+<label>Periods After Lunch</label>
+<input id="afterLunch" type="number" value="4">
+
+<label>Weekly Holiday</label>
+<select id="holiday">
+  <option value="">None (6 days)</option>
+  <option value="Monday">Monday</option>
+  <option value="Tuesday">Tuesday</option>
+  <option value="Wednesday">Wednesday</option>
+  <option value="Thursday">Thursday</option>
+  <option value="Friday">Friday</option>
+  <option value="Saturday">Saturday</option>
+</select>
+
+
+<button onclick="generate()">Generate Timetable</button>
+
+<button onclick="generate()" style="background:#ff9800">
+  Regenerate Timetable
+</button>
+
+</div>
+
+<div class="output" id="output"></div>
+</div>
+
+<script>
+  let generationSeed = 0;
+
+  const COLOR_POOL = [
+  "#E3F2FD","#FFF9C4","#E8F5E9","#FCE4EC",
+  "#E1F5FE","#F3E5F5","#FFE0B2","#D7CCC8",
+  "#C8E6C9","#D1C4E9","#BBDEFB","#FFECB3"
+  ];
+
+  const subjectColorMap = {};
+
+
+/******************** CONSTANTS ********************/
+const ALL_DAYS = ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+const output = document.getElementById("output");
+
+/******************** HELPERS ********************/
+function csv(id){
+  return document.getElementById(id).value
+    .split(",")
+    .map(v=>v.trim())
+    .filter(v=>v);
+}
+
+function addMin(time, mins){
+  let [h,m] = time.split(":").map(Number);
+  m += mins;
+  h += Math.floor(m/60);
+  m %= 60;
+  return String(h).padStart(2,"0")+":"+String(m).padStart(2,"0");
+}
+
+/******************** SLOT BUILDER ********************/
+function buildSlots(
+  startTime,
+  morningMins,
+  afternoonMins,
+  beforeLunch,
+  afterLunch,
+  lunchStart,
+  lunchEnd
+){
+  const slots = [];
+  let cur = startTime;
+
+  // Morning
+  for(let i=0;i<beforeLunch;i++){
+    let nxt = addMin(cur, morningMins);
+    slots.push(cur+"-"+nxt);
+    cur = nxt;
+  }
+
+  // Lunch
+  slots.push("LUNCH");
+
+  // Jump to lunch end
+  cur = lunchEnd;
+
+  // Afternoon
+  for(let i=0;i<afterLunch;i++){
+    let nxt = addMin(cur, afternoonMins);
+    slots.push(cur+"-"+nxt);
+    cur = nxt;
+  }
+
+  return slots;
+}
+
+function shuffle(arr){
+  return arr.sort(() => Math.random() - 0.5);
+}
+
+function shuffledIndices(n){
+  return [...Array(n).keys()].sort(()=>Math.random()-0.5);
+}
+
+
+/******************** MAIN GENERATOR ********************/
+function generate(){
+  generationSeed++;
+  Math.random(); // disturb RNG slightly
+
+  console.clear();
+  console.log("Generate called");
+
+  output.innerHTML = "";
+
+  const sections = csv("sections");
+  const subjects = csv("subjects");
+  const labs = csv("labs");
+
+  shuffle(subjects);
+  shuffle(labs);
+
+
+  const labDur = +document.getElementById("labDur").value;
+  const gamesCount = +document.getElementById("gamesCount").value;
+  const libCount = +document.getElementById("libCount").value;
+
+  const startTime = document.getElementById("start").value;
+  const morningMins = +document.getElementById("morningMins").value;
+  const afternoonMins = +document.getElementById("afternoonMins").value;
+  const beforeLunch = +document.getElementById("beforeLunch").value;
+  const afterLunch = +document.getElementById("afterLunch").value;
+  const lunchStart = document.getElementById("lunchStart").value;
+  const lunchEnd = document.getElementById("lunchEnd").value;
+  const holiday = document.getElementById("holiday").value;
+
+// Build working days dynamically
+const days = holiday
+  ? ALL_DAYS.filter(d => d !== holiday)
+  : [...ALL_DAYS];
+
+  const slots = buildSlots(
+    startTime,
+    morningMins,
+    afternoonMins,
+    beforeLunch,
+    afterLunch,
+    lunchStart,
+    lunchEnd
+  );
+
+  const D = days.length;
+  const P = slots.length;
+  const S = sections.length;
+
+  /******** GLOBAL ROTATION MATRIX ********/
+  const global = Array.from({length:D},()=>Array.from({length:P},()=>Array(S).fill(null)));
+
+  for(let d=0;d<D;d++){
+    for(let p=0;p<P;p++){
+      if(slots[p]==="LUNCH") continue;
+      for(let s=0;s<S;s++){
+        global[d][p][s] = subjects[(d+p+s)%subjects.length];
+      }
+    }
+  }
+
+  /******** BUILD SECTIONS ********/
+  sections.forEach((sec,sIdx)=>{
+    let table = {};
+    days.forEach(d=>table[d]=Array(P).fill(""));
+
+    let g = gamesCount;
+    let l = libCount;
+
+    // LAB BLOCKING
+  
+// --------- RANDOMIZED LAB BLOCKING ----------
+labs.forEach(lab => {
+  let placed = false;
+
+  const dayOrder = shuffledIndices(D);
+  const periodOrder = shuffledIndices(P - labDur + 1);
+
+  for (let di of dayOrder) {
+    if (placed) break;
+
+    for (let pi of periodOrder) {
+      let ok = true;
+
+      for (let k = 0; k < labDur; k++) {
+        if (
+          slots[pi + k] === "LUNCH" ||
+          table[days[di]][pi + k] !== ""
+        ) {
+          ok = false;
+          break;
+        }
+      }
+
+      if (ok) {
+        for (let k = 0; k < labDur; k++) {
+          table[days[di]][pi + k] = lab;
+        }
+        placed = true;
+        break;
+      }
+    }
+  }
+});
+
+
+    // FILL THEORY
+    days.forEach((day,dIdx)=>{
+      let used = new Set();
+
+      for(let p=0;p<P;p++){
+        if(slots[p]==="LUNCH"){
+          table[day][p] = "LUNCH";
+          continue;
+        }
+
+        if(table[day][p]) continue;
+
+        if(p === P-1){
+          if(g>0){ table[day][p]="Sports"; g--; continue; }
+          if(l>0){ table[day][p]="Library"; l--; continue; }
+        }
+
+        let sub = subjects[
+             (dIdx + p + sIdx + generationSeed) % subjects.length
+        ];
+
+
+        if(!used.has(sub)){
+          table[day][p] = sub;
+          used.add(sub);
+        }else{
+          for(let k=0;k<subjects.length;k++){
+            let alt = subjects[(subjects.indexOf(sub)+k+1)%subjects.length];
+            if(!used.has(alt)){
+              table[day][p] = alt;
+              used.add(alt);
+              break;
+            }
+          }
+        }
+      }
+    });
+
+    render(sec, table, slots);
+  });
+
+  updateLunchTime();
+  fillEmptyCells();
+}
+
+/******************** RENDER ********************/
+function render(sectionName, table, slots){
+  const div = document.createElement("div");
+  div.className = "section";
+
+  const options = [...csv("subjects"),...csv("labs"),"Sports","Library"];
+
+  let html = `<h3>${sectionName}</h3><table><tr><th>Day</th>`;
+
+  slots.forEach(s=>{
+    if(s==="LUNCH"){
+      html+=`<th class="lunch">LUNCH</th>`;
+    }else{
+      html+=`<th>${s}</th>`;
+    }
+  });
+  html+=`</tr>`;
+
+  for(let d in table){
+    html+=`<tr><th>${d}</th>`;
+    table[d].forEach(c=>{
+      if(c==="LUNCH"){
+        html+=`<td class="lunch">LUNCH</td>`;
+      }else{
+        html+=`<td class="editable"onclick='editSubject(this,${JSON.stringify(options)})'
+          data-subject="${c}">
+          ${c}</td>`;
+      }
+    });
+    html+=`</tr>`;
+  }
+  html+=`</table>`;
+  div.innerHTML = html;
+output.appendChild(div);
+
+// APPLY COLORS IMMEDIATELY AFTER GENERATION
+div.querySelectorAll("td.editable").forEach(td=>{
+  applyColor(td, td.innerText.trim());
+});
+}
+
+
+/******************** SUBJECT EDIT ********************/
+function editSubject(td, options){
+  if(td.querySelector("select")) return;
+
+  const sel = document.createElement("select");
+  options.forEach(o=>{
+    let op = document.createElement("option");
+    op.value = o;
+    op.textContent = o;
+    sel.appendChild(op);
+  });
+
+  sel.value = td.innerText.trim() || options[0];
+  sel.onblur = sel.onchange = ()=>{
+  td.innerText = sel.value;
+  applyColor(td, sel.value);
+};
+
+
+  td.innerHTML="";
+  td.appendChild(sel);
+  sel.focus();
+}
+
+/******************** LUNCH DISPLAY ********************/
+function updateLunchTime(){
+  const ls = document.getElementById("lunchStart").value;
+  const le = document.getElementById("lunchEnd").value;
+
+  document.querySelectorAll(".lunch").forEach(td=>{
+    td.innerText = "LUNCH\n"+ls+"-"+le;
+  });
+}
+
+/******************** NO EMPTY CELLS ********************/
+function fillEmptyCells(){
+  document.querySelectorAll("td").forEach(td=>{
+    if(td.innerText.trim()===""){
+      td.innerText="—";
+    }
+  });
+}
+
+/******************** AUTO REBUILD ON TIME CHANGE ********************/
+function enableTimeRebuild(){
+  ["start","lunchStart","lunchEnd","morningMins","afternoonMins","holiday"]
+    .forEach(id=>{
+      document.getElementById(id).addEventListener("change", generate);
+    });
+}
+
+
+function getColor(subject){
+  if(!subject || subject === "LUNCH") return "";
+
+  if(!subjectColorMap[subject]){
+    subjectColorMap[subject] =
+      COLOR_POOL[Object.keys(subjectColorMap).length % COLOR_POOL.length];
+  }
+  return subjectColorMap[subject];
+}
+
+function applyColor(td, subject){
+  if(subject === "LUNCH" || subject === "—") return;
+  td.style.background = getColor(subject);
+  td.style.fontWeight = subject.toLowerCase().includes("lab") ? "600" : "normal";
+}
+
+
+
+/******************** ON LOAD ********************/
+window.onload = enableTimeRebuild;
+
+
+</script>
+</body>
+</html>
